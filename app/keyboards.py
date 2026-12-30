@@ -6,7 +6,9 @@ MENU = [
     ["➕ Доходы", "➖ Расходы"],
     ["🏦 Мои вклады", "📊 Аналитика"],
     ["📚 Моя учёба", "🎬 Кино и отдых"],
+    ["🏠 Главное меню", "❓ Помощь"],
 ]
+
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
