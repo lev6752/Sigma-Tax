@@ -3,6 +3,7 @@ from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from app.keyboards import main_menu
+from app.intent_router import route_intent
 from app.calculations import simple_interest
 from app.db import (
     add_transaction, finance_summary, add_task, list_tasks, complete_task,
@@ -241,4 +242,8 @@ async def natural_message(message: Message, db_path: str):
             )
             return
 
+    intent = route_intent(raw)
+    if intent:
+        await message.answer(f"Похоже, это раздел «{intent.name}». {intent.hint}\\nПока я умею распознавать направление запроса; внешние поиски и действия подключаются отдельно.")
+        return
     await message.answer("Пока не распознал команду. Нажми /help — там примеры доступных команд.")
