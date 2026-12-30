@@ -19,6 +19,7 @@ class IntentRouterTests(unittest.TestCase):
 
     def test_task_intent(self):
         self.assertEqual(route_intent("Напомни про дела").name, "tasks")
+        self.assertEqual(route_intent("Покажи список дел").name, "tasks")
 
 
 if __name__ == "__main__":
