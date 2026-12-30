@@ -154,3 +154,23 @@ async def cancel_pending_finance(path: str, user_id: int) -> None:
     async with aiosqlite.connect(path) as db:
         await db.execute("DELETE FROM pending_finance WHERE user_id=?", (user_id,))
         await db.commit()
+
+
+async def add_purchase(path: str, user_id: int, title: str, price: float | None = None, notes: str = "") -> None:
+    if not title.strip() or (price is not None and price < 0):
+        raise ValueError("Invalid purchase")
+    async with aiosqlite.connect(path) as db:
+        await db.execute(
+            "INSERT INTO purchases(user_id,title,price,notes) VALUES(?,?,?,?)",
+            (user_id, title.strip(), price, notes),
+        )
+        await db.commit()
+
+
+async def list_purchases(path: str, user_id: int):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute(
+            "SELECT title,price,notes,created_at FROM purchases WHERE user_id=? ORDER BY id DESC LIMIT 20",
+            (user_id,),
+        )
+        return await cur.fetchall()
