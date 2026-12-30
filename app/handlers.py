@@ -34,6 +34,7 @@ async def start(message: Message):
     )
 
 @router.message(Command("help"))
+@router.message(F.text == "❓ Помощь")
 async def help_command(message: Message):
     await message.answer(
         "Доступные команды:\n"
@@ -46,6 +47,10 @@ async def help_command(message: Message):
         "• вклад Сбербанк 100000 14 6 — сумма, ставка %, срок в месяцах\n"
         "• положил 20000 рублей на вклад — предложить перевод"
     )
+
+@router.message(F.text == "🏠 Главное меню")
+async def home_menu(message: Message):
+    await message.answer("Главное меню Sigma Tax. Выбирай нужный раздел:", reply_markup=main_menu())
 
 @router.message(F.text == "📋 Мои задачи")
 async def tasks_menu(message: Message, db_path: str):
