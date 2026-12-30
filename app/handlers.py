@@ -1,7 +1,7 @@
 import re
 from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from app.keyboards import main_menu
 from app.db import (
     add_transaction, finance_summary, add_task, list_tasks, complete_task,
@@ -9,6 +9,11 @@ from app.db import (
 )
 
 router = Router()
+PENDING_FINANCE: dict[int, tuple[str, float, str, str]] = {}
+FINANCE_CONFIRM = InlineKeyboardMarkup(inline_keyboard=[
+    [InlineKeyboardButton(text="✅ Подтвердить запись", callback_data="finance:confirm")],
+    [InlineKeyboardButton(text="Отмена", callback_data="finance:cancel")],
+])
 AMOUNT_RE = re.compile(r"(?<!\d)(\d+(?:[.,]\d{1,2})?)(?!\d)")
 
 def money(text: str):
@@ -33,10 +38,10 @@ async def help_command(message: Message):
         "• готово 3 — отметить задачу №3\n"
         "• оценка математика 5 — сохранить оценку\n"
         "• хочу MacBook за 95000 — сохранить желание\n"
-        "• мне подарили 2000 рублей — доход\n"
-        "• купил продукты на 850 рублей — расход\n"
+        "• мне подарили 2000 рублей — предложить доход\n"
+        "• купил продукты на 850 рублей — предложить расход\n"
         "• вклад Сбербанк 100000 14 6 — сумма, ставка %, срок в месяцах\n"
-        "• положил 20000 рублей на вклад — перевод, не расход"
+        "• положил 20000 рублей на вклад — предложить перевод"
     )
 
 @router.message(F.text == "📋 Мои задачи")
@@ -71,7 +76,7 @@ async def deposits_menu(message: Message, db_path: str):
         return
     lines = []
     for bank, principal, rate, months in rows:
-        interest = principal * (rate / 100) * (months / 12)
+        interest = principal * rate / 100 * months / 12
         lines.append(f"{bank}: {principal:.0f} ₽, {rate:.2f}% годовых, {months} мес.\nОриентировочный доход без капитализации: {interest:.2f} ₽")
     await message.answer("\n\n".join(lines))
 
@@ -93,11 +98,29 @@ async def expense_hint(message: Message):
 
 @router.message(F.text == "🛍 Мои покупки")
 async def purchases_hint(message: Message):
-    await message.answer("Раздел покупок подготовлен. Подключение актуального поиска цен и отзывов — следующий этап.")
+    await message.answer("Раздел покупок подготовлен. Поиск цен и анализ отзывов подключу следующим модулем.")
 
 @router.message(F.text == "🎬 Кино и отдых")
 async def leisure_hint(message: Message):
-    await message.answer("Раздел кино подготовлен. Подключение актуальных афиш и билетов — следующий этап.")
+    await message.answer("Раздел кино подготовлен. Афишу и билеты подключу следующим модулем.")
+
+@router.callback_query(F.data == "finance:confirm")
+async def confirm_finance(callback: CallbackQuery, db_path: str):
+    pending = PENDING_FINANCE.pop(callback.from_user.id, None)
+    if not pending:
+        await callback.answer("Запись уже обработана или устарела.", show_alert=True)
+        return
+    kind, amount, category, note = pending
+    await add_transaction(db_path, callback.from_user.id, kind, amount, category, note)
+    names = {"income": "доход", "expense": "расход", "refund": "возврат", "transfer": "перевод"}
+    await callback.message.edit_text(f"Сохранил {names[kind]}: {amount:.2f} ₽. Категория: {category}.")
+    await callback.answer("Запись сохранена")
+
+@router.callback_query(F.data == "finance:cancel")
+async def cancel_finance(callback: CallbackQuery):
+    PENDING_FINANCE.pop(callback.from_user.id, None)
+    await callback.message.edit_text("Финансовая запись отменена.")
+    await callback.answer()
 
 @router.message(F.text)
 async def natural_message(message: Message, db_path: str):
@@ -190,9 +213,12 @@ async def natural_message(message: Message, db_path: str):
         else:
             kind = None
         if kind:
-            await add_transaction(db_path, uid, kind, amount, category, raw)
+            PENDING_FINANCE[uid] = (kind, amount, category, raw)
             names = {"income": "доход", "expense": "расход", "refund": "возврат", "transfer": "перевод на свой вклад/счёт"}
-            await message.answer(f"Записал {names[kind]}: {amount:.2f} ₽. Категория: {category}.")
+            await message.answer(
+                f"Проверь запись:\nТип: {names[kind]}\nСумма: {amount:.2f} ₽\nКатегория: {category}\nСохранить?",
+                reply_markup=FINANCE_CONFIRM,
+            )
             return
 
     await message.answer("Пока не распознал команду. Нажми /help — там примеры доступных команд.")
