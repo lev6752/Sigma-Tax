@@ -244,6 +244,6 @@ async def natural_message(message: Message, db_path: str):
 
     intent = route_intent(raw)
     if intent:
-        await message.answer(f"Похоже, это раздел «{intent.name}». {intent.hint}\\nПока я умею распознавать направление запроса; внешние поиски и действия подключаются отдельно.")
+        await message.answer(f"Похоже, это раздел «{intent.name}». {intent.hint}\nПока я умею распознавать направление запроса; внешние поиски и действия подключаются отдельно.")
         return
     await message.answer("Пока не распознал команду. Нажми /help — там примеры доступных команд.")
