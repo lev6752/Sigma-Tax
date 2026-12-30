@@ -140,7 +140,7 @@ async def natural_message(message: Message, db_path: str):
 
     if low.startswith("покупка "):
         amount = money(raw)
-        title = re.sub(r"\\s+за\\s+\\d+(?:[.,]\\d{1,2})?", "", raw[7:], flags=re.I).strip()
+        title = re.sub(r"\s+за\s+\d+(?:[.,]\d{1,2})?", "", raw[7:], flags=re.I).strip()
         if not title:
             await message.answer("Формат: покупка Наушники за 2500")
             return
