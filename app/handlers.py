@@ -3,6 +3,7 @@ from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from app.keyboards import main_menu
+from app.calculations import simple_interest
 from app.db import (
     add_transaction, finance_summary, add_task, list_tasks, complete_task,
     add_wish, list_wishes, add_grade, grade_averages, add_deposit, list_deposits,
@@ -17,8 +18,8 @@ FINANCE_CONFIRM = InlineKeyboardMarkup(inline_keyboard=[
 AMOUNT_RE = re.compile(r"(?<!\d)(\d+(?:[.,]\d{1,2})?)(?!\d)")
 
 def money(text: str):
-    match = AMOUNT_RE.search(text)
-    return float(match.group(1).replace(",", ".")) if match else None
+    matches = list(AMOUNT_RE.finditer(text))
+    return float(matches[-1].group(1).replace(",", ".")) if matches else None
 
 @router.message(CommandStart())
 async def start(message: Message):
@@ -76,7 +77,7 @@ async def deposits_menu(message: Message, db_path: str):
         return
     lines = []
     for bank, principal, rate, months in rows:
-        interest = principal * rate / 100 * months / 12
+        interest = simple_interest(principal, rate, months)
         lines.append(f"{bank}: {principal:.0f} ₽, {rate:.2f}% годовых, {months} мес.\nОриентировочный доход без капитализации: {interest:.2f} ₽")
     await message.answer("\n\n".join(lines))
 
@@ -191,7 +192,7 @@ async def natural_message(message: Message, db_path: str):
             await message.answer("Проверь банк, сумму, ставку и срок.")
             return
         await add_deposit(db_path, uid, bank, principal, rate, months)
-        estimated = principal * rate / 100 * months / 12
+        estimated = simple_interest(principal, rate, months)
         await message.answer(
             f"Сохранил вклад: {bank}, {principal:.2f} ₽, {rate:.2f}% годовых, {months} мес.\n"
             f"Ориентировочный доход без капитализации: {estimated:.2f} ₽.\n"
