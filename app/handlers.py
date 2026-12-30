@@ -7,10 +7,10 @@ from app.calculations import simple_interest
 from app.db import (
     add_transaction, finance_summary, add_task, list_tasks, complete_task,
     add_wish, list_wishes, add_grade, grade_averages, add_deposit, list_deposits,
+    save_pending_finance, confirm_pending_finance, cancel_pending_finance,
 )
 
 router = Router()
-PENDING_FINANCE: dict[int, tuple[str, float, str, str]] = {}
 FINANCE_CONFIRM = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="✅ Подтвердить запись", callback_data="finance:confirm")],
     [InlineKeyboardButton(text="Отмена", callback_data="finance:cancel")],
@@ -107,19 +107,18 @@ async def leisure_hint(message: Message):
 
 @router.callback_query(F.data == "finance:confirm")
 async def confirm_finance(callback: CallbackQuery, db_path: str):
-    pending = PENDING_FINANCE.pop(callback.from_user.id, None)
+    pending = await confirm_pending_finance(db_path, callback.from_user.id)
     if not pending:
         await callback.answer("Запись уже обработана или устарела.", show_alert=True)
         return
     kind, amount, category, note = pending
-    await add_transaction(db_path, callback.from_user.id, kind, amount, category, note)
     names = {"income": "доход", "expense": "расход", "refund": "возврат", "transfer": "перевод"}
     await callback.message.edit_text(f"Сохранил {names[kind]}: {amount:.2f} ₽. Категория: {category}.")
     await callback.answer("Запись сохранена")
 
 @router.callback_query(F.data == "finance:cancel")
-async def cancel_finance(callback: CallbackQuery):
-    PENDING_FINANCE.pop(callback.from_user.id, None)
+async def cancel_finance(callback: CallbackQuery, db_path: str):
+    await cancel_pending_finance(db_path, callback.from_user.id)
     await callback.message.edit_text("Финансовая запись отменена.")
     await callback.answer()
 
@@ -214,7 +213,7 @@ async def natural_message(message: Message, db_path: str):
         else:
             kind = None
         if kind:
-            PENDING_FINANCE[uid] = (kind, amount, category, raw)
+            await save_pending_finance(db_path, uid, kind, amount, category, raw)
             names = {"income": "доход", "expense": "расход", "refund": "возврат", "transfer": "перевод на свой вклад/счёт"}
             await message.answer(
                 f"Проверь запись:\nТип: {names[kind]}\nСумма: {amount:.2f} ₽\nКатегория: {category}\nСохранить?",
