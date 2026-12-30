@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS deposits (
  term_months INTEGER NOT NULL, opened_on TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS pending_finance (
+ user_id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('income','expense','transfer','refund')),
+ amount REAL NOT NULL CHECK(amount > 0), category TEXT NOT NULL, note TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS purchases (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
  title TEXT NOT NULL, price REAL, notes TEXT NOT NULL DEFAULT '',
@@ -106,3 +111,46 @@ async def list_deposits(path: str, user_id: int):
     async with aiosqlite.connect(path) as db:
         cur = await db.execute("SELECT bank,principal,annual_rate,term_months FROM deposits WHERE user_id=? ORDER BY id DESC", (user_id,))
         return await cur.fetchall()
+
+
+async def save_pending_finance(path: str, user_id: int, kind: str, amount: float, category: str, note: str) -> None:
+    if kind not in {"income", "expense", "transfer", "refund"} or amount <= 0:
+        raise ValueError("Invalid pending finance record")
+    async with aiosqlite.connect(path) as db:
+        await db.execute(
+            """INSERT INTO pending_finance(user_id,kind,amount,category,note,created_at)
+               VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
+               ON CONFLICT(user_id) DO UPDATE SET
+                 kind=excluded.kind, amount=excluded.amount, category=excluded.category,
+                 note=excluded.note, created_at=CURRENT_TIMESTAMP""",
+            (user_id, kind, amount, category, note),
+        )
+        await db.commit()
+
+
+async def confirm_pending_finance(path: str, user_id: int) -> tuple[str, float, str, str] | None:
+    async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute(
+            """SELECT kind,amount,category,note FROM pending_finance
+               WHERE user_id=? AND created_at >= datetime('now','-24 hours')""",
+            (user_id,),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            await db.execute("DELETE FROM pending_finance WHERE user_id=?", (user_id,))
+            await db.commit()
+            return None
+        await db.execute(
+            "INSERT INTO transactions(user_id,kind,amount,category,note) VALUES(?,?,?,?,?)",
+            (user_id, row[0], row[1], row[2], row[3]),
+        )
+        await db.execute("DELETE FROM pending_finance WHERE user_id=?", (user_id,))
+        await db.commit()
+        return row[0], float(row[1]), row[2], row[3]
+
+
+async def cancel_pending_finance(path: str, user_id: int) -> None:
+    async with aiosqlite.connect(path) as db:
+        await db.execute("DELETE FROM pending_finance WHERE user_id=?", (user_id,))
+        await db.commit()
