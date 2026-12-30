@@ -8,6 +8,7 @@ from app.db import (
     add_transaction, finance_summary, add_task, list_tasks, complete_task,
     add_wish, list_wishes, add_grade, grade_averages, add_deposit, list_deposits,
     save_pending_finance, confirm_pending_finance, cancel_pending_finance,
+    add_purchase, list_purchases,
 )
 
 router = Router()
@@ -98,8 +99,17 @@ async def expense_hint(message: Message):
     await message.answer("Напиши: купил продукты на 850 рублей")
 
 @router.message(F.text == "🛍 Мои покупки")
-async def purchases_hint(message: Message):
-    await message.answer("Раздел покупок подготовлен. Поиск цен и анализ отзывов подключу следующим модулем.")
+async def purchases_menu(message: Message, db_path: str):
+    rows = await list_purchases(db_path, message.from_user.id)
+    if not rows:
+        await message.answer("Покупок пока нет. Добавь: покупка Наушники за 2500")
+        return
+    lines = [
+        f"🛍 {title}" + (f" — {price:.2f} ₽" if price is not None else "")
+        + (f" ({notes})" if notes else "")
+        for title, price, notes, created_at in rows
+    ]
+    await message.answer("Последние покупки:\n" + "\n".join(lines))
 
 @router.message(F.text == "🎬 Кино и отдых")
 async def leisure_hint(message: Message):
@@ -127,6 +137,16 @@ async def natural_message(message: Message, db_path: str):
     raw = (message.text or "").strip()
     low = raw.lower().replace("ё", "е")
     uid = message.from_user.id
+
+    if low.startswith("покупка "):
+        amount = money(raw)
+        title = re.sub(r"\\s+за\\s+\\d+(?:[.,]\\d{1,2})?", "", raw[7:], flags=re.I).strip()
+        if not title:
+            await message.answer("Формат: покупка Наушники за 2500")
+            return
+        await add_purchase(db_path, uid, title, amount)
+        await message.answer(f"Добавил покупку: {title}" + (f" — {amount:.2f} ₽" if amount is not None else ""))
+        return
 
     if low.startswith("задача:"):
         title = raw.split(":", 1)[1].strip()
